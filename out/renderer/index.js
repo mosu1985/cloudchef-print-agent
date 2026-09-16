@@ -1,3 +1,30 @@
+// 🌐 Локализация: словарь приходит из main через IPC (get-i18n / locale-changed)
+let i18n = { locale: 'ru', messages: {}, fallback: {} };
+function lookupMessage(messages, key) {
+    let node = messages;
+    for (const part of key.split('.')) {
+        if (node === undefined || typeof node === 'string')
+            return undefined;
+        node = node[part];
+    }
+    return typeof node === 'string' ? node : undefined;
+}
+function t(key, vars) {
+    const template = lookupMessage(i18n.messages, key) ?? lookupMessage(i18n.fallback, key) ?? key;
+    if (!vars)
+        return template;
+    return template.replace(/\{(\w+)\}/g, (match, name) => Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : match);
+}
+// Статические тексты index.html размечены data-i18n="ключ"
+function applyStaticTranslations() {
+    document.documentElement.lang = i18n.locale;
+    document.querySelectorAll('[data-i18n]').forEach(element => {
+        const key = element.dataset.i18n;
+        if (key && (lookupMessage(i18n.messages, key) ?? lookupMessage(i18n.fallback, key)) !== undefined) {
+            element.textContent = t(key);
+        }
+    });
+}
 // 📱 Класс управления приложением
 class PrintAgentApp {
     constructor() {
@@ -7,12 +34,15 @@ class PrintAgentApp {
         this.selectedPrinter = '';
         this.printLabels = [];
         this.autoScroll = true;
+        this.updateState = null;
         // 🖨️ Настройки сдвига печати
         this.horizontalOffset = 0; // + вправо, - влево (в мм)
         this.verticalOffset = 0; // + вверх, - вниз (в мм)
         this.init();
     }
     async init() {
+        // Загрузка словаря — до всех остальных текстов
+        await this.loadI18n();
         // Загрузка версии приложения
         await this.loadAppVersion();
         // Загрузка настроек
@@ -27,6 +57,34 @@ class PrintAgentApp {
         this.setupEventListeners();
         // Настройка слушателей от main процесса
         this.setupMainProcessListeners();
+    }
+    async loadI18n() {
+        try {
+            i18n = await window.electronAPI.getI18n();
+        }
+        catch (error) {
+            console.error('Failed to load i18n dictionary:', error);
+        }
+        applyStaticTranslations();
+        // Язык ресторана пришёл с заданием печати — перерисовываем интерфейс
+        window.electronAPI.onLocaleChanged((payload) => {
+            i18n = payload;
+            this.refreshTranslations();
+        });
+    }
+    refreshTranslations() {
+        applyStaticTranslations();
+        this.updateConnectionStatusUI();
+        this.updatePrintersUI();
+        this.updateLabelMonitorUI();
+        this.updateAutoScrollButton();
+        this.updateOffsetInputs();
+        this.renderUpdateStatus();
+        const restaurantCodeInput = document.getElementById('restaurant-code');
+        if (restaurantCodeInput) {
+            this.updateRestaurantCodeHelper(restaurantCodeInput.value);
+        }
+        this.updateAgentTokenHelper();
     }
     async loadAppVersion() {
         try {
@@ -43,7 +101,7 @@ class PrintAgentApp {
         }
         catch (error) {
             // Используем alert для ошибок в renderer процессе
-            this.showNotification('Ошибка загрузки версии', 'error');
+            this.showNotification(t('app.versionLoadError'), 'error');
         }
     }
     async loadSettings() {
@@ -52,7 +110,7 @@ class PrintAgentApp {
             this.updateSettingsUI();
         }
         catch (error) {
-            this.showNotification('Ошибка загрузки настроек', 'error');
+            this.showNotification(t('app.settingsLoadError'), 'error');
         }
     }
     async loadConnectionStatus() {
@@ -62,7 +120,7 @@ class PrintAgentApp {
             this.updateConnectionStatusUI();
         }
         catch (error) {
-            this.showNotification('Ошибка загрузки статуса подключения', 'error');
+            this.showNotification(t('app.statusLoadError'), 'error');
         }
     }
     async loadPrinters() {
@@ -71,14 +129,15 @@ class PrintAgentApp {
             this.updatePrintersUI();
         }
         catch (error) {
-            this.showNotification('Ошибка загрузки принтеров', 'error');
+            this.showNotification(t('app.printersLoadError'), 'error');
         }
     }
     setupEventListeners() {
         // Навигация по вкладкам
         document.querySelectorAll('[data-tab]').forEach(button => {
             button.addEventListener('click', (e) => {
-                const target = e.target;
+                // currentTarget: клик может прийти во вложенный <span> с текстом или иконкой
+                const target = e.currentTarget;
                 const tabName = target.getAttribute('data-tab');
                 if (tabName) {
                     this.switchTab(tabName);
@@ -126,18 +185,18 @@ class PrintAgentApp {
         const clearLogsBtn = document.getElementById('clear-logs-btn');
         if (clearLogsBtn) {
             clearLogsBtn.addEventListener('click', async () => {
-                if (confirm('Вы уверены, что хотите очистить все логи?')) {
+                if (confirm(t('logs.confirmClear'))) {
                     try {
                         const result = await window.electronAPI.clearLogs();
                         if (result && result.success) {
-                            alert('✅ Логи успешно очищены');
+                            alert(t('logs.cleared'));
                         }
                         else {
-                            alert('❌ Ошибка при очистке логов: ' + (result.error || 'Неизвестная ошибка'));
+                            alert(t('logs.clearError', { error: result.error || t('errors.unknown') }));
                         }
                     }
                     catch (error) {
-                        alert('❌ Ошибка при очистке логов: ' + error);
+                        alert(t('logs.clearError', { error: String(error) }));
                     }
                 }
             });
@@ -149,12 +208,7 @@ class PrintAgentApp {
                 const target = e.target;
                 const cleaned = target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
                 target.value = cleaned.substring(0, 8);
-                const helper = document.getElementById('restaurant-code-helper');
-                if (helper) {
-                    helper.textContent = cleaned.length === 8
-                        ? 'Код выглядит корректно'
-                        : `Осталось символов: ${Math.max(0, 8 - cleaned.length)}`;
-                }
+                this.updateRestaurantCodeHelper(cleaned);
             });
         }
         // 🔑 Токен агента - обработка вставки
@@ -168,7 +222,7 @@ class PrintAgentApp {
                     this.saveSettings({ agentToken: token });
                     const helper = document.getElementById('agent-token-helper');
                     if (helper) {
-                        helper.textContent = '✅ Токен сохранён!';
+                        helper.textContent = t('connection.tokenSaved');
                         helper.style.color = '#48bb78';
                     }
                 }
@@ -211,26 +265,18 @@ class PrintAgentApp {
         });
         // Получение задания на печать
         console.log('🔧 RENDERER: Настройка обработчика onPrintJobReceived...');
-        document.title = '🔧 RENDERER: Обработчик настроен';
+        document.title = '🔧 RENDERER: handler ready';
         window.electronAPI.onPrintJobReceived((job) => {
             console.log('📨 RENDERER: IPC событие получено!', job);
-            document.title = `📨 RENDERER: Получен job ${job.jobId}`;
+            document.title = `📨 RENDERER: job ${job.jobId}`;
             // Показываем уведомление с правильными полями (автоматически закрывается)
-            this.showNotification(`🖨️ Получена этикетка "${job.labelData.category}" от ${job.labelData.preparerName}`, 'info');
+            this.showNotification(t('labels.received', { product: job.labelData.category, chef: job.labelData.preparerName }), 'info');
             this.handlePrintJob(job);
         });
         // Обновления приложения
         window.electronAPI.onUpdateAvailable(() => {
-            this.showNotification('Найдено обновление! Начинается загрузка...', 'info');
-            const updateStatus = document.getElementById('update-status');
-            if (updateStatus) {
-                updateStatus.innerHTML = `
-          <div class="status-indicator" style="background: rgba(54, 162, 235, 0.1); color: #3498db; border-color: rgba(54, 162, 235, 0.2);">
-            <span>🔍</span>
-            <span>Найдено обновление. Начинается загрузка...</span>
-          </div>
-        `;
-            }
+            this.showNotification(t('updates.availableToast'), 'info');
+            this.setUpdateState('available');
             // Показываем прогресс-бар
             const progressContainer = document.getElementById('download-progress-container');
             if (progressContainer) {
@@ -252,26 +298,57 @@ class PrintAgentApp {
                 const speedMB = (progress.bytesPerSecond / 1024 / 1024).toFixed(2);
                 const transferredMB = (progress.transferred / 1024 / 1024).toFixed(2);
                 const totalMB = (progress.total / 1024 / 1024).toFixed(2);
-                speedText.textContent = `${transferredMB} МБ из ${totalMB} МБ (${speedMB} МБ/с)`;
+                speedText.textContent = t('updates.downloadProgress', { transferred: transferredMB, total: totalMB, speed: speedMB });
             }
         });
         window.electronAPI.onUpdateDownloaded(() => {
-            this.showNotification('Обновление загружено! Перезапустите приложение для установки.', 'success');
+            this.showNotification(t('updates.downloadedToast'), 'success');
             // Скрываем прогресс-бар
             const progressContainer = document.getElementById('download-progress-container');
             if (progressContainer) {
                 progressContainer.style.display = 'none';
             }
-            const updateStatus = document.getElementById('update-status');
-            if (updateStatus) {
+            this.setUpdateState('downloaded');
+        });
+        // 🔍 Обновление не найдено
+        window.electronAPI.onUpdateNotAvailable(() => {
+            this.setUpdateState('upToDate');
+        });
+    }
+    setUpdateState(state) {
+        this.updateState = state;
+        this.renderUpdateStatus();
+    }
+    renderUpdateStatus() {
+        const updateStatus = document.getElementById('update-status');
+        if (!updateStatus || !this.updateState)
+            return;
+        switch (this.updateState) {
+            case 'checking':
+                updateStatus.innerHTML = `
+          <div class="status-indicator" style="background: rgba(102, 126, 234, 0.1); color: #667eea; border-color: rgba(102, 126, 234, 0.2);">
+            <span>🔍</span>
+            <span>${t('updates.checking')}</span>
+          </div>
+        `;
+                break;
+            case 'available':
+                updateStatus.innerHTML = `
+          <div class="status-indicator" style="background: rgba(54, 162, 235, 0.1); color: #3498db; border-color: rgba(54, 162, 235, 0.2);">
+            <span>🔍</span>
+            <span>${t('updates.available')}</span>
+          </div>
+        `;
+                break;
+            case 'downloaded': {
                 updateStatus.innerHTML = `
           <div class="status-indicator status-connected">
             <span>✅</span>
-            <span>Обновление загружено и готово к установке</span>
+            <span>${t('updates.downloaded')}</span>
           </div>
           <button class="btn btn-primary" id="restart-and-update-btn" style="margin-top: 12px;">
             <span>🔄</span>
-            Перезапустить и обновить
+            ${t('updates.restartAndUpdate')}
           </button>
         `;
                 const restartBtn = document.getElementById('restart-and-update-btn');
@@ -280,20 +357,25 @@ class PrintAgentApp {
                         window.electronAPI.restartAndUpdate();
                     });
                 }
+                break;
             }
-        });
-        // 🔍 Обновление не найдено
-        window.electronAPI.onUpdateNotAvailable(() => {
-            const updateStatus = document.getElementById('update-status');
-            if (updateStatus) {
+            case 'upToDate':
                 updateStatus.innerHTML = `
           <div class="status-indicator status-connected">
             <span>✅</span>
-            <span>Вы используете последнюю версию</span>
+            <span>${t('updates.upToDate')}</span>
           </div>
         `;
-            }
-        });
+                break;
+            case 'error':
+                updateStatus.innerHTML = `
+          <div class="status-indicator status-error">
+            <span>❌</span>
+            <span>${t('updates.checkFailed')}</span>
+          </div>
+        `;
+                break;
+        }
     }
     switchTab(tabName) {
         // Убираем активный класс со всех вкладок
@@ -319,29 +401,14 @@ class PrintAgentApp {
         if (restaurantCodeInput) {
             const formatted = (this.settings.restaurantCode || '').toUpperCase();
             restaurantCodeInput.value = formatted;
-            const helper = document.getElementById('restaurant-code-helper');
-            if (helper) {
-                helper.textContent = formatted.length === 8
-                    ? 'Код выглядит корректно'
-                    : `Осталось символов: ${Math.max(0, 8 - formatted.length)}`;
-            }
+            this.updateRestaurantCodeHelper(formatted);
         }
         // 🔑 Токен агента
         const agentTokenInput = document.getElementById('agent-token');
         if (agentTokenInput) {
             const tokenValue = this.settings.agentToken || '';
             agentTokenInput.value = tokenValue;
-            const helper = document.getElementById('agent-token-helper');
-            if (helper) {
-                if (this.settings.agentToken) {
-                    helper.textContent = '✅ Токен установлен';
-                    helper.style.color = '#48bb78';
-                }
-                else {
-                    helper.textContent = '⚠️ Токен не установлен. Сгенерируйте токен в веб-приложении CloudChef.';
-                    helper.style.color = '#f6ad55';
-                }
-            }
+            this.updateAgentTokenHelper();
         }
         // Чекбоксы
         const autoLaunchCheckbox = document.getElementById('auto-launch');
@@ -363,6 +430,27 @@ class PrintAgentApp {
         this.verticalOffset = this.settings.labelOffsetVertical || 0;
         this.updateOffsetInputs();
     }
+    updateRestaurantCodeHelper(code) {
+        const helper = document.getElementById('restaurant-code-helper');
+        if (helper) {
+            helper.textContent = code.length === 8
+                ? t('connection.codeValid')
+                : t('connection.codeRemaining', { count: Math.max(0, 8 - code.length) });
+        }
+    }
+    updateAgentTokenHelper() {
+        const helper = document.getElementById('agent-token-helper');
+        if (!helper || !this.settings)
+            return;
+        if (this.settings.agentToken) {
+            helper.textContent = t('connection.tokenSet');
+            helper.style.color = '#48bb78';
+        }
+        else {
+            helper.textContent = t('connection.tokenMissing');
+            helper.style.color = '#f6ad55';
+        }
+    }
     updateConnectionStatusUI() {
         const statusElement = document.getElementById('connection-status');
         if (!statusElement)
@@ -375,32 +463,32 @@ class PrintAgentApp {
         switch (this.connectionStatus) {
             case 'connected':
                 icon = '🟢';
-                text = 'Подключено к ресторану';
+                text = t('connectionStatus.connected');
                 statusClass = 'status-connected';
                 break;
             case 'server-connected':
                 icon = '🟢';
-                text = 'Подключено к серверу';
+                text = t('connectionStatus.serverConnected');
                 statusClass = 'status-connected';
                 break;
             case 'reconnecting':
                 icon = '🟡';
-                text = 'Переподключение к серверу…';
+                text = t('connectionStatus.reconnecting');
                 statusClass = 'status-disconnected';
                 break;
             case 'disconnected':
                 icon = '🔴';
-                text = 'Отключено';
+                text = t('connectionStatus.disconnected');
                 statusClass = 'status-disconnected';
                 break;
             case 'error':
                 icon = '❌';
-                text = 'Ошибка подключения';
+                text = t('connectionStatus.error');
                 statusClass = 'status-error';
                 break;
             default:
                 icon = '⚪';
-                text = 'Неизвестный статус';
+                text = t('connectionStatus.unknown');
                 statusClass = 'status-disconnected';
         }
         statusElement.className = `status-indicator ${statusClass}`;
@@ -414,7 +502,7 @@ class PrintAgentApp {
         if (this.printers.length === 0) {
             printerList.innerHTML = `
         <li style="text-align: center; padding: 20px; color: #718096;">
-          Принтеры не найдены. Убедитесь, что принтеры установлены и включены.
+          ${t('printers.notFound')}
         </li>
       `;
             return;
@@ -425,7 +513,7 @@ class PrintAgentApp {
             li.addEventListener('click', () => this.selectPrinter(printer.name));
             const statusIcon = this.getPrinterStatusIcon(printer.status);
             const typeText = this.getPrinterTypeText(printer.type);
-            const defaultText = printer.isDefault ? ' (по умолчанию)' : '';
+            const defaultText = printer.isDefault ? t('printers.default') : '';
             li.innerHTML = `
         <div class="printer-info">
           <h4>${printer.displayName}${defaultText}</h4>
@@ -446,29 +534,29 @@ class PrintAgentApp {
         this.updatePrintersUI();
         // Сохраняем выбор
         this.saveSettings({ selectedPrinter: printerName });
-        this.showNotification(`Выбран принтер: ${printerName}`, 'success');
+        this.showNotification(t('printers.selected', { name: printerName }), 'success');
     }
     async testPrinter(printerName) {
         const testBtn = document.querySelector(`[data-printer="${printerName}"]`);
         if (testBtn) {
-            testBtn.innerHTML = '<span class="spinner"></span> Тестирование...';
+            testBtn.innerHTML = `<span class="spinner"></span> ${t('printers.testing')}`;
             testBtn.disabled = true;
         }
         try {
             const result = await window.electronAPI.testPrinter(printerName);
             if (result.success) {
-                this.showNotification(`Тест печати выполнен успешно`, 'success');
+                this.showNotification(t('printers.testSuccess'), 'success');
             }
             else {
-                this.showNotification(`Ошибка тестирования: ${result.error}`, 'error');
+                this.showNotification(t('printers.testError', { error: String(result.error) }), 'error');
             }
         }
         catch (error) {
-            this.showNotification(`Ошибка тестирования: ${error}`, 'error');
+            this.showNotification(t('printers.testError', { error: String(error) }), 'error');
         }
         finally {
             if (testBtn) {
-                testBtn.innerHTML = '<span>🧪</span> Тест';
+                testBtn.innerHTML = `<span>🧪</span> ${t('printers.test')}`;
                 testBtn.disabled = false;
             }
         }
@@ -483,15 +571,15 @@ class PrintAgentApp {
         const agentToken = agentTokenInput.value.trim();
         restaurantCodeInput.value = rawCode;
         if (!/^[A-Z0-9]{8}$/.test(rawCode)) {
-            this.showNotification('Введите корректный 8-символьный код ресторана (буквы и цифры)', 'error');
+            this.showNotification(t('connection.invalidCode'), 'error');
             return;
         }
         // 🔑 Проверяем наличие токена
         if (!agentToken || !agentToken.startsWith('agent_')) {
-            this.showNotification('⚠️ Введите токен агента. Получите его в веб-приложении CloudChef во вкладке "Агенты"', 'error');
+            this.showNotification(t('connection.tokenRequired'), 'error');
             return;
         }
-        connectBtn.innerHTML = '<span class="spinner"></span> Подключение...';
+        connectBtn.innerHTML = `<span class="spinner"></span> ${t('connection.connecting')}`;
         connectBtn.disabled = true;
         try {
             // Сохраняем код и токен перед подключением
@@ -501,17 +589,17 @@ class PrintAgentApp {
             });
             const result = await window.electronAPI.connectToRestaurant(rawCode);
             if (result.success) {
-                this.showNotification('Подключение к ресторану...', 'info');
+                this.showNotification(t('connection.connectingToRestaurant'), 'info');
             }
             else {
-                this.showNotification(`Ошибка подключения: ${result.message}`, 'error');
+                this.showNotification(t('connection.connectError', { error: String(result.message) }), 'error');
             }
         }
         catch (error) {
-            this.showNotification(`Ошибка подключения: ${error}`, 'error');
+            this.showNotification(t('connection.connectError', { error: String(error) }), 'error');
         }
         finally {
-            connectBtn.innerHTML = '<span>🔗</span> Подключиться';
+            connectBtn.innerHTML = `<span>🔗</span> <span data-i18n="connection.connect">${t('connection.connect')}</span>`;
             connectBtn.disabled = false;
         }
     }
@@ -519,17 +607,17 @@ class PrintAgentApp {
         const disconnectBtn = document.getElementById('disconnect-btn');
         if (!disconnectBtn)
             return;
-        disconnectBtn.innerHTML = '<span class="spinner"></span> Отключение...';
+        disconnectBtn.innerHTML = `<span class="spinner"></span> ${t('connection.disconnecting')}`;
         disconnectBtn.disabled = true;
         try {
             await window.electronAPI.disconnect();
-            this.showNotification('Отключено от сервера', 'info');
+            this.showNotification(t('connection.disconnected'), 'info');
         }
         catch (error) {
-            this.showNotification(`Ошибка отключения: ${error}`, 'error');
+            this.showNotification(t('connection.disconnectError', { error: String(error) }), 'error');
         }
         finally {
-            disconnectBtn.innerHTML = '<span>🚫</span> Отключиться';
+            disconnectBtn.innerHTML = `<span>🚫</span> <span data-i18n="connection.disconnect">${t('connection.disconnect')}</span>`;
             disconnectBtn.disabled = false;
         }
     }
@@ -548,17 +636,17 @@ class PrintAgentApp {
             labelOffsetHorizontal: this.horizontalOffset, // 🖨️ Сохраняем сдвиг
             labelOffsetVertical: this.verticalOffset // 🖨️ Сохраняем сдвиг
         };
-        saveBtn.innerHTML = '<span class="spinner"></span> Сохранение...';
+        saveBtn.innerHTML = `<span class="spinner"></span> ${t('general.saving')}`;
         saveBtn.disabled = true;
         try {
             await this.saveSettings(settingsToSave);
-            this.showNotification('Настройки сохранены', 'success');
+            this.showNotification(t('general.saved'), 'success');
         }
         catch (error) {
-            this.showNotification(`Ошибка сохранения: ${error}`, 'error');
+            this.showNotification(t('general.saveError', { error: String(error) }), 'error');
         }
         finally {
-            saveBtn.innerHTML = '<span>💾</span> Сохранить настройки';
+            saveBtn.innerHTML = `<span>💾</span> <span data-i18n="general.save">${t('general.save')}</span>`;
             saveBtn.disabled = false;
         }
     }
@@ -566,36 +654,21 @@ class PrintAgentApp {
         const checkBtn = document.getElementById('check-updates-btn');
         if (!checkBtn)
             return;
-        checkBtn.innerHTML = '<span class="spinner"></span> Проверка обновлений...';
+        checkBtn.innerHTML = `<span class="spinner"></span> ${t('updates.checkingButton')}`;
         checkBtn.disabled = true;
         // Очищаем предыдущий статус
-        const updateStatus = document.getElementById('update-status');
-        if (updateStatus) {
-            updateStatus.innerHTML = `
-        <div class="status-indicator" style="background: rgba(102, 126, 234, 0.1); color: #667eea; border-color: rgba(102, 126, 234, 0.2);">
-          <span>🔍</span>
-          <span>Проверка доступных обновлений...</span>
-        </div>
-      `;
-        }
+        this.setUpdateState('checking');
         try {
             await window.electronAPI.checkForUpdates();
             // Не показываем преждевременное сообщение "последняя версия"
             // Ждём события update-available или update-not-available от autoUpdater
         }
         catch (error) {
-            this.showNotification(`Ошибка проверки обновлений: ${error}`, 'error');
-            if (updateStatus) {
-                updateStatus.innerHTML = `
-          <div class="status-indicator status-error">
-            <span>❌</span>
-            <span>Ошибка проверки обновлений</span>
-          </div>
-        `;
-            }
+            this.showNotification(t('updates.checkError', { error: String(error) }), 'error');
+            this.setUpdateState('error');
         }
         finally {
-            checkBtn.innerHTML = '<span>🔍</span> Проверить обновления';
+            checkBtn.innerHTML = `<span>🔍</span> <span data-i18n="updates.check">${t('updates.check')}</span>`;
             checkBtn.disabled = false;
         }
     }
@@ -606,7 +679,7 @@ class PrintAgentApp {
         // Добавляем этикетку в монитор
         this.addLabelToMonitor(job);
         // Показываем уведомление с правильными полями
-        this.showNotification(`Новое задание: ${job.labelData.category}`, 'info');
+        this.showNotification(t('labels.newJob', { product: job.labelData.category }), 'info');
         // Симулируем процесс печати
         this.simulatePrinting(job.jobId);
     }
@@ -628,19 +701,19 @@ class PrintAgentApp {
     }
     getPrinterTypeText(type) {
         switch (type) {
-            case 'thermal': return 'Термопринтер';
-            case 'inkjet': return 'Струйный принтер';
-            case 'laser': return 'Лазерный принтер';
-            default: return 'Принтер';
+            case 'thermal': return t('printers.typeThermal');
+            case 'inkjet': return t('printers.typeInkjet');
+            case 'laser': return t('printers.typeLaser');
+            default: return t('printers.typeUnknown');
         }
     }
     getStatusText(status) {
         switch (status) {
-            case 'ready': return 'Готов';
-            case 'busy': return 'Занят';
-            case 'error': return 'Ошибка';
-            case 'offline': return 'Отключен';
-            default: return 'Неизвестно';
+            case 'ready': return t('printers.statusReady');
+            case 'busy': return t('printers.statusBusy');
+            case 'error': return t('printers.statusError');
+            case 'offline': return t('printers.statusOffline');
+            default: return t('printers.statusUnknown');
         }
     }
     showNotification(message, type = 'info') {
@@ -721,20 +794,20 @@ class PrintAgentApp {
         div.id = `label-${label.id}`;
         const statusIcon = this.getLabelStatusIcon(label.status);
         const statusText = this.getLabelStatusText(label.status);
-        const timeString = label.timestamp.toLocaleTimeString('ru-RU', {
+        const timeString = label.timestamp.toLocaleTimeString(i18n.locale, {
             hour: '2-digit',
             minute: '2-digit',
             second: '2-digit'
         });
         // Используем правильные поля из обновленного интерфейса
-        const productName = label.labelData.category || 'Неизвестный продукт';
-        const chefName = label.labelData.preparerName || 'Неизвестный повар';
+        const productName = label.labelData.category || t('labels.unknownProduct');
+        const chefName = label.labelData.preparerName || t('labels.unknownChef');
         // Форматируем дату срока годности
-        let expiryDateText = 'Не указано';
+        let expiryDateText = t('labels.notSpecified');
         if (label.labelData.expiryDate) {
             try {
                 const expiryDate = new Date(label.labelData.expiryDate);
-                expiryDateText = expiryDate.toLocaleDateString('ru-RU');
+                expiryDateText = expiryDate.toLocaleDateString(i18n.locale);
             }
             catch (error) {
                 expiryDateText = label.labelData.expiryDate;
@@ -746,7 +819,7 @@ class PrintAgentApp {
           <div class="label-name">${productName}</div>
           <div class="label-details">
             <span>👨‍🍳 ${chefName}</span>
-            <span>📅 до ${expiryDateText}</span>
+            <span>${t('labels.expiresBy', { date: expiryDateText })}</span>
             ${label.labelData.temperature ? `<span>🌡️ ${label.labelData.temperature}</span>` : ''}
             ${label.labelData.labelId ? `<span>🏷️ ${label.labelData.labelId}</span>` : ''}
           </div>
@@ -775,11 +848,11 @@ class PrintAgentApp {
     }
     getLabelStatusText(status) {
         switch (status) {
-            case 'received': return 'Получено';
-            case 'printing': return 'Печатается';
-            case 'completed': return 'Готово';
-            case 'error': return 'Ошибка';
-            default: return 'Неизвестно';
+            case 'received': return t('labels.statusReceived');
+            case 'printing': return t('labels.statusPrinting');
+            case 'completed': return t('labels.statusCompleted');
+            case 'error': return t('labels.statusError');
+            default: return t('labels.statusUnknown');
         }
     }
     updateLabelCountBadge() {
@@ -797,25 +870,25 @@ class PrintAgentApp {
         const text = document.getElementById('auto-scroll-text');
         if (btn && text) {
             if (this.autoScroll) {
-                text.textContent = 'Авто-скролл вкл';
+                text.textContent = t('labels.autoScrollOn');
                 btn.className = 'btn btn-primary';
             }
             else {
-                text.textContent = 'Авто-скролл выкл';
+                text.textContent = t('labels.autoScrollOff');
                 btn.className = 'btn btn-secondary';
             }
         }
     }
     clearLabelHistory() {
         if (this.printLabels.length === 0) {
-            this.showNotification('История этикеток уже пуста', 'info');
+            this.showNotification(t('labels.historyEmpty'), 'info');
             return;
         }
-        if (confirm(`Очистить историю из ${this.printLabels.length} этикеток?`)) {
+        if (confirm(t('labels.confirmClear', { count: this.printLabels.length }))) {
             this.printLabels = [];
             this.updateLabelMonitorUI();
             this.updateLabelCountBadge();
-            this.showNotification('История этикеток очищена', 'success');
+            this.showNotification(t('labels.historyCleared'), 'success');
         }
     }
     simulatePrinting(jobId) {
@@ -830,7 +903,7 @@ class PrintAgentApp {
                 this.updateLabelStatus(jobId, 'completed');
             }
             else {
-                this.updateLabelStatus(jobId, 'error', 'Принтер недоступен');
+                this.updateLabelStatus(jobId, 'error', t('labels.printerUnavailable'));
             }
         }, 2000 + Math.random() * 3000); // 2-5 секунд
     }
@@ -858,25 +931,25 @@ class PrintAgentApp {
         const horizontalHint = document.getElementById('horizontal-offset-hint');
         if (horizontalHint) {
             if (this.horizontalOffset > 0) {
-                horizontalHint.textContent = '(вправо)';
+                horizontalHint.textContent = t('general.offsetRight');
             }
             else if (this.horizontalOffset < 0) {
-                horizontalHint.textContent = '(влево)';
+                horizontalHint.textContent = t('general.offsetLeft');
             }
             else {
-                horizontalHint.textContent = '(центр)';
+                horizontalHint.textContent = t('general.offsetCenter');
             }
         }
         const verticalHint = document.getElementById('vertical-offset-hint');
         if (verticalHint) {
             if (this.verticalOffset > 0) {
-                verticalHint.textContent = '(вверх)';
+                verticalHint.textContent = t('general.offsetUp');
             }
             else if (this.verticalOffset < 0) {
-                verticalHint.textContent = '(вниз)';
+                verticalHint.textContent = t('general.offsetDown');
             }
             else {
-                verticalHint.textContent = '(центр)';
+                verticalHint.textContent = t('general.offsetCenter');
             }
         }
     }

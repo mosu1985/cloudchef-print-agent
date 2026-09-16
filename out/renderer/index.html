@@ -645,31 +645,31 @@
                     <li class="nav-tab">
                         <button class="nav-link active" data-tab="connection">
                             <span class="nav-icon">🔗</span>
-                            Подключение
+                            <span data-i18n="nav.connection">Подключение</span>
                         </button>
                     </li>
                     <li class="nav-tab">
                         <button class="nav-link" data-tab="printer">
                             <span class="nav-icon">🖨️</span>
-                            Принтер
+                            <span data-i18n="nav.printer">Принтер</span>
                         </button>
                     </li>
                     <li class="nav-tab">
                         <button class="nav-link" data-tab="general">
                             <span class="nav-icon">⚙️</span>
-                            Общие
+                            <span data-i18n="nav.general">Общие</span>
                         </button>
                     </li>
                     <li class="nav-tab">
                         <button class="nav-link" data-tab="updates">
                             <span class="nav-icon">🔄</span>
-                            Обновления
+                            <span data-i18n="nav.updates">Обновления</span>
                         </button>
                     </li>
                     <li class="nav-tab">
                         <button class="nav-link" data-tab="logs">
                             <span class="nav-icon">📋</span>
-                            Логи
+                            <span data-i18n="nav.logs">Логи</span>
                         </button>
                     </li>
                 </ul>
@@ -682,39 +682,39 @@
                     <div class="card">
                         <h2 class="card-title">
                             <span>📡</span>
-                            Статус подключения
+                            <span data-i18n="connection.statusTitle">Статус подключения</span>
                         </h2>
                         <div class="status-indicator status-disconnected" id="connection-status">
                             <span>🔴</span>
-                            <span>Отключено</span>
+                            <span data-i18n="connectionStatus.disconnected">Отключено</span>
                         </div>
                     </div>
 
                     <div class="card">
                         <h2 class="card-title">
                             <span>🏪</span>
-                            Настройки ресторана
+                            <span data-i18n="connection.restaurantTitle">Настройки ресторана</span>
                         </h2>
                         <div class="form-group">
-                            <label class="form-label" for="restaurant-code">Код ресторана (8 символов)</label>
+                            <label class="form-label" for="restaurant-code" data-i18n="connection.codeLabel">Код ресторана (8 символов)</label>
                             <input type="text" id="restaurant-code" class="form-input" 
                                    placeholder="A1B2C3D4" maxlength="8" pattern="[A-Za-z0-9]{8}">
-                            <div class="help-text" id="restaurant-code-helper">Введите 8-символьный код из вкладки "Агенты" в CloudChef</div>
+                            <div class="help-text" id="restaurant-code-helper" data-i18n="connection.codeHint">Введите 8-символьный код из вкладки "Агенты" в CloudChef</div>
                         </div>
                         <div class="form-group">
-                            <label class="form-label" for="agent-token">🔑 Токен агента</label>
+                            <label class="form-label" for="agent-token" data-i18n="connection.tokenLabel">🔑 Токен агента</label>
                             <input type="text" id="agent-token" class="form-input" 
                                    placeholder="agent_A1B2C3D4_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" readonly>
-                            <div class="help-text" id="agent-token-helper">Токен генерируется в веб-приложении CloudChef во вкладке "Агенты"</div>
+                            <div class="help-text" id="agent-token-helper" data-i18n="connection.tokenHint">Токен генерируется в веб-приложении CloudChef во вкладке "Агенты"</div>
                         </div>
                         <div class="form-group">
                             <button class="btn btn-primary" id="connect-btn">
                                 <span>🔗</span>
-                                Подключиться
+                                <span data-i18n="connection.connect">Подключиться</span>
                             </button>
                             <button class="btn btn-secondary" id="disconnect-btn" style="margin-left: 8px;">
                                 <span>🚫</span>
-                                Отключиться
+                                <span data-i18n="connection.disconnect">Отключиться</span>
                             </button>
                         </div>
                     </div>
@@ -726,24 +726,24 @@
                     <div class="card">
                         <h2 class="card-title">
                             <span>📄</span>
-                            Активные этикетки
+                            <span data-i18n="labels.activeTitle">Активные этикетки</span>
                             <span id="label-count-badge" class="label-count-badge">0</span>
                         </h2>
                         <div class="label-monitor-controls">
                             <button class="btn btn-secondary" id="auto-scroll-btn">
                                 <span>📜</span>
-                                <span id="auto-scroll-text">Авто-скролл вкл</span>
+                                <span id="auto-scroll-text" data-i18n="labels.autoScrollOn">Авто-скролл вкл</span>
                             </button>
                             <button class="btn btn-secondary" id="clear-labels-btn">
                                 <span>🗑️</span>
-                                Очистить историю
+                                <span data-i18n="labels.clearHistory">Очистить историю</span>
                             </button>
                         </div>
                         <div class="label-monitor" id="label-monitor">
                             <div class="no-labels-message" id="no-labels-message">
                                 <span>📭</span>
-                                <p>Ожидание этикеток...</p>
-                                <p class="help-text">Этикетки, присланные с сервера, будут отображаться здесь</p>
+                                <p data-i18n="labels.waiting">Ожидание этикеток...</p>
+                                <p class="help-text" data-i18n="labels.waitingHint">Этикетки, присланные с сервера, будут отображаться здесь</p>
                             </div>
                         </div>
                     </div>
@@ -752,11 +752,11 @@
                     <div class="card">
                         <h2 class="card-title">
                             <span>🖨️</span>
-                            Выбор принтера
+                            <span data-i18n="printers.selectTitle">Выбор принтера</span>
                         </h2>
                         <button class="btn btn-secondary" id="refresh-printers-btn">
                             <span>🔄</span>
-                            Обновить список
+                            <span data-i18n="printers.refresh">Обновить список</span>
                         </button>
                         <ul class="printer-list" id="printer-list">
                             <!-- Принтеры будут добавлены динамически -->
@@ -769,38 +769,36 @@
                     <div class="card">
                         <h2 class="card-title">
                             <span>⚙️</span>
-                            Общие настройки
+                            <span data-i18n="general.title">Общие настройки</span>
                         </h2>
                         <div class="form-checkbox">
                             <input type="checkbox" id="auto-launch">
-                            <label for="auto-launch">Запускать при старте системы</label>
+                            <label for="auto-launch" data-i18n="general.autoLaunch">Запускать при старте системы</label>
                         </div>
                         <div class="form-checkbox">
                             <input type="checkbox" id="minimize-to-tray">
-                            <label for="minimize-to-tray">Сворачивать в системный трей</label>
+                            <label for="minimize-to-tray" data-i18n="general.minimizeToTray">Сворачивать в системный трей</label>
                         </div>
                         <div class="form-checkbox">
                             <input type="checkbox" id="notifications">
-                            <label for="notifications">Показывать уведомления</label>
+                            <label for="notifications" data-i18n="general.notifications">Показывать уведомления</label>
                         </div>
                     </div>
 
                     <div class="card">
                         <h2 class="card-title">
                             <span>🖨️</span>
-                            Настройки печати этикеток
+                            <span data-i18n="general.printTitle">Настройки печати этикеток</span>
                         </h2>
                         <div class="help-text" style="margin-bottom: 16px;">
-                            Точная настройка положения этикетки на принтере
+                            <span data-i18n="general.printHint">Точная настройка положения этикетки на принтере</span>
                         </div>
                         
                         <!-- Горизонтальное смещение -->
                         <div class="form-group">
                             <label class="form-label">
-                                ↔️ Горизонтальное смещение (мм)
-                                <span class="help-text" id="horizontal-offset-hint" style="display: inline; margin-left: 8px; font-weight: normal;">
-                                    (центр)
-                                </span>
+                                <span data-i18n="general.horizontalOffset">↔️ Горизонтальное смещение (мм)</span>
+                                <span class="help-text" id="horizontal-offset-hint" data-i18n="general.offsetCenter" style="display: inline; margin-left: 8px; font-weight: normal;">(центр)</span>
                             </label>
                             <div style="display: flex; align-items: center; gap: 12px;">
                                 <button class="btn btn-secondary" id="horizontal-decrease-btn" style="width: 40px; padding: 0; font-size: 18px;">
@@ -823,10 +821,8 @@
                         <!-- Вертикальное смещение -->
                         <div class="form-group">
                             <label class="form-label">
-                                ↕️ Вертикальное смещение (мм)
-                                <span class="help-text" id="vertical-offset-hint" style="display: inline; margin-left: 8px; font-weight: normal;">
-                                    (центр)
-                                </span>
+                                <span data-i18n="general.verticalOffset">↕️ Вертикальное смещение (мм)</span>
+                                <span class="help-text" id="vertical-offset-hint" data-i18n="general.offsetCenter" style="display: inline; margin-left: 8px; font-weight: normal;">(центр)</span>
                             </label>
                             <div style="display: flex; align-items: center; gap: 12px;">
                                 <button class="btn btn-secondary" id="vertical-decrease-btn" style="width: 40px; padding: 0; font-size: 18px;">
@@ -849,7 +845,7 @@
                         <div class="form-group">
                             <button class="btn btn-primary" id="save-settings-btn">
                                 <span>💾</span>
-                                Сохранить настройки
+                                <span data-i18n="general.save">Сохранить настройки</span>
                             </button>
                         </div>
                     </div>
@@ -860,27 +856,27 @@
                     <div class="card">
                         <h2 class="card-title">
                             <span>🔄</span>
-                            Автообновления
+                            <span data-i18n="updates.title">Автообновления</span>
                         </h2>
                         <div class="form-group" style="margin-bottom: 16px;">
-                            <label class="form-label">Текущая версия</label>
+                            <label class="form-label" data-i18n="updates.currentVersion">Текущая версия</label>
                             <div style="background: rgba(102, 126, 234, 0.1); color: #667eea; padding: 12px 16px; border-radius: 8px; font-weight: 600; font-size: 16px;">
                                 <span>📦</span>
                                 <span id="current-version">v1.0.5</span>
                             </div>
                         </div>
-                        <p>Приложение автоматически проверяет обновления при запуске.</p>
+                        <p data-i18n="updates.autoCheckHint">Приложение автоматически проверяет обновления при запуске.</p>
                         <div class="form-group" style="margin-top: 16px;">
                             <button class="btn btn-primary" id="check-updates-btn">
                                 <span>🔍</span>
-                                Проверить обновления
+                                <span data-i18n="updates.check">Проверить обновления</span>
                             </button>
                         </div>
                         <div id="update-status" style="margin-top: 16px;"></div>
                         
                         <!-- Прогресс-бар загрузки обновления -->
                         <div id="download-progress-container" style="display: none; margin-top: 16px;">
-                            <label class="form-label">Загрузка обновления</label>
+                            <label class="form-label" data-i18n="updates.downloadTitle">Загрузка обновления</label>
                             <div style="background: rgba(0, 0, 0, 0.05); border-radius: 8px; overflow: hidden; height: 32px; position: relative;">
                                 <div id="download-progress-bar" style="background: linear-gradient(135deg, #667eea, #764ba2); height: 100%; width: 0%; transition: width 0.3s; display: flex; align-items: center; justify-content: center;">
                                     <span id="download-progress-text" style="color: white; font-weight: 600; font-size: 13px; position: absolute; left: 50%; transform: translateX(-50%);">0%</span>
@@ -896,20 +892,20 @@
                     <div class="card">
                         <h2 class="card-title">
                             <span>📋</span>
-                            Логи приложения
+                            <span data-i18n="logs.title">Логи приложения</span>
                         </h2>
                         <div class="form-group" style="display: flex; gap: 12px;">
                             <button class="btn btn-secondary" id="open-logs-btn">
                                 <span>📁</span>
-                                Открыть папку с логами
+                                <span data-i18n="logs.openFolder">Открыть папку с логами</span>
                             </button>
                             <button class="btn btn-danger" id="clear-logs-btn">
                                 <span>🗑️</span>
-                                Очистить логи
+                                <span data-i18n="logs.clear">Очистить логи</span>
                             </button>
                         </div>
                         <div class="help-text">
-                            Логи содержат информацию о работе приложения, подключениях и ошибках.
+                            <span data-i18n="logs.hint">Логи содержат информацию о работе приложения, подключениях и ошибках.</span>
                         </div>
                     </div>
                 </div>

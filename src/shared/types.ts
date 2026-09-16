@@ -14,6 +14,7 @@ export interface LabelData {
   comment?: string;
   purpose?: string;
   workshop?: string; // Название цеха/зоны
+  locale?: string; // 🌐 Язык ресторана ('ru'|'ro'|'uk'|'pl') — доходит до агента через сервер печати
   
   // HTML и поля для печати
   html?: string; // HTML для печати
@@ -43,11 +44,15 @@ export interface PrintResult {
   message?: string;
 }
 
+// 🌐 Язык интерфейса агента = язык ресторана из задания печати
+export type AgentLocale = 'ru' | 'ro' | 'uk' | 'pl';
+
 // 🎯 Задание на печать
 export interface PrintJob {
   jobId: string;
   labelData: LabelData;
   timestamp: Date;
+  locale?: AgentLocale; // язык ресторана, если веб-приложение его прислало
 }
 
 // 📡 Статус подключения
@@ -73,6 +78,7 @@ export interface AppSettings {
   startMinimized: boolean; // 🚀 Запускаться свёрнутым в трей при автозапуске
   notifications: boolean;
   isFirstRun: boolean; // 🆕 Флаг первого запуска для показа popup автозапуска
+  locale: AgentLocale; // 🌐 Последний язык ресторана из заданий печати
   
   // Окно
   windowBounds: {
@@ -174,6 +180,7 @@ export interface WebSocketEvents {
   print_command: {
     jobId: string;
     labelData: LabelData;
+    locale?: AgentLocale;
   };
   server_stats: {
     connections: number;

@@ -36,6 +36,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.SocketManager = void 0;
 const socket_io_client_1 = require("socket.io-client");
 const log = __importStar(require("electron-log"));
+const i18n_1 = require("../shared/i18n");
 class SocketManager {
     socket = null;
     serverUrl;
@@ -110,7 +111,7 @@ class SocketManager {
         log.info(`Подключение к серверу: ${this.serverUrl} (autoReconnect: ${autoReconnect})`);
         return new Promise((resolve, reject) => {
             const timeout = setTimeout(() => {
-                reject(new Error('Таймаут подключения к серверу'));
+                reject(new Error((0, i18n_1.t)('errors.connectionTimeout')));
             }, 10000);
             this.socket = (0, socket_io_client_1.io)(this.serverUrl, {
                 transports: ['websocket', 'polling'],
@@ -233,10 +234,14 @@ class SocketManager {
             // 🖨️ Получение команды печати
             this.socket.on('print_job', (data) => {
                 log.info('🖨️ *** ПОЛУЧЕНА КОМАНДА ПЕЧАТИ ***', data);
+                // 🌐 Язык ресторана: верхний уровень задания или labelData.locale
+                // (сервер печати пересобирает задание и пропускает только labelData)
+                const locale = data.locale ?? data.labelData?.locale;
                 const printJob = {
                     jobId: data.jobId,
                     labelData: data.labelData,
-                    timestamp: new Date()
+                    timestamp: new Date(),
+                    locale: (0, i18n_1.isLocale)(locale) ? locale : undefined
                 };
                 // Эмитируем событие для главного процесса
                 this.onPrintJob(printJob);

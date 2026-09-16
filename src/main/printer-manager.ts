@@ -5,6 +5,7 @@ import * as path from 'path';
 import * as os from 'os';
 import { BrowserWindow } from 'electron';
 import { LabelData, PrinterInfo, PrintResult } from '../shared/types';
+import { Locale, getLocale, t, translate } from '../shared/i18n';
 
 export class PrinterManager {
   private cachedPrinters: PrinterInfo[] = [];
@@ -41,7 +42,7 @@ export class PrinterManager {
       case 'linux':
         return this.getLinuxPrinters();
       default:
-        throw new Error(`Неподдерживаемая платформа: ${platform}`);
+        throw new Error(`Unsupported platform: ${platform}`);
     }
   }
 
@@ -243,7 +244,7 @@ export class PrinterManager {
           success = await this.printLinux(printerName, tempFile);
           break;
         default:
-          throw new Error(`Печать не поддерживается на платформе: ${platform}`);
+          throw new Error(t('errors.platformNotSupported', { platform }));
       }
       
       // Удаляем временный файл
@@ -257,7 +258,7 @@ export class PrinterManager {
         log.info('Тестовая печать выполнена успешно');
         return { success: true };
       } else {
-        throw new Error('Тестовая печать не удалась');
+        throw new Error(t('errors.testPrintFailed'));
       }
     } catch (error) {
       log.error('Ошибка тестовой печати:', error);
@@ -268,7 +269,7 @@ export class PrinterManager {
     }
   }
 
-  public async printLabel(printerName: string, labelData: LabelData, offsetHorizontal = 0, offsetVertical = 0): Promise<PrintResult> {
+  public async printLabel(printerName: string, labelData: LabelData, offsetHorizontal = 0, offsetVertical = 0, locale: Locale = getLocale()): Promise<PrintResult> {
     log.info(`Печать этикетки на принтере "${printerName}":`, labelData);
     
     try {
@@ -287,12 +288,12 @@ export class PrinterManager {
           log.info('✅ Этикетка напечатана успешно (прямая печать)');
           return { success: true };
         } else {
-          throw new Error('Прямая печать не удалась');
+          throw new Error(translate(locale, 'errors.directPrintFailed'));
         }
       } else {
         // Если нет HTML - используем текстовую версию (fallback)
         log.warn('⚠️ HTML не найден, используем текстовую этикетку');
-        const labelContent = this.generateLabelContent(labelData);
+        const labelContent = this.generateLabelContent(labelData, locale);
         const tempFile = path.join(os.tmpdir(), `cloudchef-label-${Date.now()}.txt`);
         fs.writeFileSync(tempFile, labelContent, 'utf8');
         
@@ -311,7 +312,7 @@ export class PrinterManager {
             success = await this.printLinux(printerName, tempFile);
             break;
           default:
-            throw new Error(`Печать не поддерживается на платформе: ${platform}`);
+            throw new Error(translate(locale, 'errors.platformNotSupported', { platform }));
         }
         
         // Удаляем временный файл
@@ -325,7 +326,7 @@ export class PrinterManager {
           log.info('Этикетка напечатана успешно (текст)');
           return { success: true };
         } else {
-          throw new Error('Печать не удалась');
+          throw new Error(translate(locale, 'errors.printFailed'));
         }
       }
       
@@ -689,38 +690,41 @@ export class PrinterManager {
     `;
   }
 
-  private generateLabelContent(labelData: LabelData): string {
+  private generateLabelContent(labelData: LabelData, locale: Locale): string {
     // Если есть готовый HTML, используем его (в упрощенном виде для текста)
     if (labelData.html) {
       // Извлекаем основную информацию из HTML или используем поля напрямую
       log.info('🎨 Используем HTML контент для генерации этикетки');
     }
     
+    const tl = (key: string, value?: string | number) => translate(locale, `textLabel.${key}`, { value: value ?? '' });
+    const notSpecified = translate(locale, 'textLabel.notSpecified');
+    
     // Форматируем даты для отображения
     const productionDate = labelData.productionDate ? 
-      new Date(labelData.productionDate).toLocaleDateString('ru-RU') : 'Не указана';
+      new Date(labelData.productionDate).toLocaleDateString(locale) : notSpecified;
     const expiryDate = labelData.expiryDate ? 
-      new Date(labelData.expiryDate).toLocaleDateString('ru-RU') : 'Не указана';
+      new Date(labelData.expiryDate).toLocaleDateString(locale) : notSpecified;
     
     // Обновленный текстовый формат этикетки с новыми полями
     const lines = [
       '====================================',
-      '         ЭТИКЕТКА ПРОДУКТА',
+      `         ${tl('title')}`,
       '====================================',
       '',
-      `ПРОДУКТ: ${labelData.category}`, // Обновлено: было name
-      `ПОВАР: ${labelData.preparerName || 'Не указан'}`, // Обновлено: было chef
-      `ТЕМПЕРАТУРА: ${labelData.temperature || 'Не указана'}`,
-      `ИЗГОТОВЛЕНО: ${productionDate}`,
-      `СРОК ГОДНОСТИ: ${expiryDate}`, // Обновлено: теперь форматируется правильно
-      `СРОК ХРАНЕНИЯ: ${labelData.shelfLifeDays || 'Не указан'} дн.`,
-      labelData.method ? `МЕТОД: ${labelData.method}` : '',
-      labelData.comment ? `КОММЕНТАРИЙ: ${labelData.comment}` : '',
-      labelData.labelId ? `ID ЭТИКЕТКИ: ${labelData.labelId}` : '',
+      tl('product', labelData.category), // Обновлено: было name
+      tl('chef', labelData.preparerName || notSpecified), // Обновлено: было chef
+      tl('temperature', labelData.temperature || notSpecified),
+      tl('produced', productionDate),
+      tl('expiry', expiryDate), // Обновлено: теперь форматируется правильно
+      tl('shelfLifeDays', labelData.shelfLifeDays || notSpecified),
+      labelData.method ? tl('method', labelData.method) : '',
+      labelData.comment ? tl('comment', labelData.comment) : '',
+      labelData.labelId ? tl('labelId', labelData.labelId) : '',
       labelData.workshop ? `${labelData.workshop}` : '',
       '',
-      `ДАТА ПЕЧАТИ: ${new Date().toLocaleString('ru-RU')}`,
-      `КОПИЙ: ${labelData.copies || 1}`,
+      tl('printedAt', new Date().toLocaleString(locale)),
+      tl('copies', labelData.copies || 1),
       '',
       '====================================',
       ''

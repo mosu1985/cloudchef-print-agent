@@ -9,6 +9,6 @@
     "rootDir": "./src"
   },
   "include": ["src/renderer/**/*", "src/shared/**/*"],
-  "exclude": ["src/main/**/*", "src/preload/**/*", "node_modules", "dist", "release"]
+  "exclude": ["src/main/**/*", "src/preload/**/*", "src/shared/i18n/**/*", "node_modules", "dist", "release"]
 }
 

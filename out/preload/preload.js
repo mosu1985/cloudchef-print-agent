@@ -7,6 +7,8 @@ const electronAPI = {
     getAppVersion: () => electron_1.ipcRenderer.invoke('get-app-version'),
     openLogs: () => electron_1.ipcRenderer.invoke('open-logs'),
     clearLogs: () => electron_1.ipcRenderer.invoke('clear-logs'),
+    // 🌐 Локализация
+    getI18n: () => electron_1.ipcRenderer.invoke('get-i18n'),
     // ⚙️ Настройки
     getSettings: () => electron_1.ipcRenderer.invoke('get-settings'),
     saveSettings: (settings) => electron_1.ipcRenderer.invoke('save-settings', settings),
@@ -54,6 +56,11 @@ const electronAPI = {
         const handler = () => callback();
         electron_1.ipcRenderer.on('update-not-available', handler);
         return () => electron_1.ipcRenderer.removeListener('update-not-available', handler);
+    },
+    onLocaleChanged: (callback) => {
+        const handler = (_, payload) => callback(payload);
+        electron_1.ipcRenderer.on('locale-changed', handler);
+        return () => electron_1.ipcRenderer.removeListener('locale-changed', handler);
     }
 };
 // Экспорт API в глобальную область видимости

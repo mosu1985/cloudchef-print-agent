@@ -46,6 +46,7 @@ const electron_store_1 = __importDefault(require("electron-store"));
 const auto_launch_1 = __importDefault(require("auto-launch"));
 const socket_manager_1 = require("./socket-manager");
 const printer_manager_1 = require("./printer-manager");
+const i18n_1 = require("../shared/i18n");
 // 📝 Настройка логирования - ИСПРАВЛЕНИЕ EPIPE ОШИБКИ
 log.transports.file.level = 'info';
 log.transports.console.level = false; // Отключаем консольный вывод для исправления EPIPE
@@ -63,6 +64,7 @@ const store = new electron_store_1.default({
         minimizeToTray: true,
         startMinimized: true, // 🚀 Запускаться свёрнутым в трей при автозапуске
         isFirstRun: true, // 🆕 По умолчанию считаем первым запуском
+        locale: i18n_1.DEFAULT_LOCALE, // 🌐 До первого задания печати — русский (не язык ОС)
         windowBounds: { width: 800, height: 600, x: undefined, y: undefined }
     }
 });
@@ -110,6 +112,9 @@ class CloudChefPrintAgent {
                 this.mainWindow.focus();
             }
         });
+        // 🌐 Язык интерфейса: последний язык ресторана из заданий печати
+        const savedLocale = store.get('locale');
+        (0, i18n_1.setLocale)((0, i18n_1.isLocale)(savedLocale) ? savedLocale : i18n_1.DEFAULT_LOCALE);
         this.socketManager = new socket_manager_1.SocketManager(store.get('serverUrl'), this.onConnectionChange.bind(this));
         this.printerManager = new printer_manager_1.PrinterManager();
         // 🔑 Загружаем токен из настроек
@@ -213,6 +218,9 @@ class CloudChefPrintAgent {
     setupIpcHandlers() {
         log.info('🔧 MAIN: Настройка IPC обработчиков...');
         // Настройки
+        electron_1.ipcMain.handle('get-i18n', () => {
+            return (0, i18n_1.getI18nPayload)();
+        });
         electron_1.ipcMain.handle('get-settings', () => {
             return store.store;
         });
@@ -334,40 +342,7 @@ class CloudChefPrintAgent {
             trayIcon.setTemplateImage(true);
         }
         this.tray = new electron_1.Tray(trayIcon);
-        const contextMenu = electron_1.Menu.buildFromTemplate([
-            {
-                label: 'CloudChef Print Agent',
-                type: 'normal',
-                enabled: false
-            },
-            { type: 'separator' },
-            {
-                label: `Статус: ${this.getStatusText()}`,
-                type: 'normal',
-                enabled: false
-            },
-            { type: 'separator' },
-            {
-                label: 'Показать настройки',
-                type: 'normal',
-                click: () => this.showWindow()
-            },
-            {
-                label: 'Проверить подключение',
-                type: 'normal',
-                click: () => this.checkConnection()
-            },
-            { type: 'separator' },
-            {
-                label: 'Выход',
-                type: 'normal',
-                click: () => {
-                    this.isQuiting = true;
-                    electron_1.app.quit();
-                }
-            }
-        ]);
-        this.tray.setContextMenu(contextMenu);
+        this.updateTrayMenu();
         this.tray.setToolTip('CloudChef Print Agent');
         this.tray.on('click', () => {
             this.showWindow();
@@ -414,7 +389,7 @@ class CloudChefPrintAgent {
                     if (store.get('notifications')) {
                         new electron_1.Notification({
                             title: 'CloudChef Print Agent',
-                            body: '🚀 Агент запущен и свёрнут в трей',
+                            body: (0, i18n_1.t)('notifications.startedMinimized'),
                             silent: true
                         }).show();
                     }
@@ -433,7 +408,7 @@ class CloudChefPrintAgent {
                 if (store.get('notifications')) {
                     new electron_1.Notification({
                         title: 'CloudChef Print Agent',
-                        body: 'Приложение свернуто в системный трей. Используйте "Выход" в трее для полного закрытия.',
+                        body: (0, i18n_1.t)('notifications.closedToTray'),
                         silent: true
                     }).show();
                 }
@@ -453,7 +428,7 @@ class CloudChefPrintAgent {
                 if (store.get('notifications')) {
                     new electron_1.Notification({
                         title: 'CloudChef Print Agent',
-                        body: 'Приложение свернуто в системный трей',
+                        body: (0, i18n_1.t)('notifications.minimizedToTray'),
                         silent: true
                     }).show();
                 }
@@ -530,10 +505,10 @@ class CloudChefPrintAgent {
             // Показываем диалог с предложением включить автозапуск
             const result = await electron_1.dialog.showMessageBox({
                 type: 'question',
-                title: 'CloudChef Print Agent - Автозапуск',
-                message: `🚀 Включить автозапуск с ${osName}?`,
-                detail: `CloudChef Print Agent может автоматически запускаться при включении компьютера и работать в фоне в системном трее.\n\nЭто обеспечит постоянную готовность агента к получению команд печати от веб-приложения.`,
-                buttons: ['✅ Да, включить автозапуск', '❌ Нет, запускать вручную'],
+                title: (0, i18n_1.t)('autoLaunchDialog.title'),
+                message: (0, i18n_1.t)('autoLaunchDialog.message', { os: osName }),
+                detail: (0, i18n_1.t)('autoLaunchDialog.detail'),
+                buttons: [(0, i18n_1.t)('autoLaunchDialog.enable'), (0, i18n_1.t)('autoLaunchDialog.decline')],
                 defaultId: 0, // Первая кнопка по умолчанию
                 cancelId: 1,
                 noLink: true,
@@ -548,7 +523,7 @@ class CloudChefPrintAgent {
                     // Показываем тихое уведомление об успехе (без звука)
                     new electron_1.Notification({
                         title: 'CloudChef Print Agent',
-                        body: '✅ Автозапуск включен! Агент будет запускаться автоматически.',
+                        body: (0, i18n_1.t)('notifications.autoLaunchEnabled'),
                         silent: true
                     }).show();
                 }
@@ -557,7 +532,7 @@ class CloudChefPrintAgent {
                     // Показываем тихое уведомление об ошибке (без звука)
                     new electron_1.Notification({
                         title: 'CloudChef Print Agent',
-                        body: '❌ Не удалось включить автозапуск. Можно настроить в настройках.',
+                        body: (0, i18n_1.t)('notifications.autoLaunchFailed'),
                         silent: true
                     }).show();
                 }
@@ -569,7 +544,7 @@ class CloudChefPrintAgent {
                 // Показываем информационное уведомление
                 new electron_1.Notification({
                     title: 'CloudChef Print Agent',
-                    body: 'ℹ️ Автозапуск отключен. Можно включить в настройках агента.',
+                    body: (0, i18n_1.t)('notifications.autoLaunchDeclined'),
                     silent: true
                 }).show();
             }
@@ -595,24 +570,24 @@ class CloudChefPrintAgent {
             },
             { type: 'separator' },
             {
-                label: `Статус: ${this.getStatusText()}`,
+                label: (0, i18n_1.t)('tray.status', { status: this.getStatusText() }),
                 type: 'normal',
                 enabled: false
             },
             { type: 'separator' },
             {
-                label: 'Показать настройки',
+                label: (0, i18n_1.t)('tray.showSettings'),
                 type: 'normal',
                 click: () => this.showWindow()
             },
             {
-                label: 'Проверить подключение',
+                label: (0, i18n_1.t)('tray.checkConnection'),
                 type: 'normal',
                 click: () => this.checkConnection()
             },
             { type: 'separator' },
             {
-                label: 'Выход',
+                label: (0, i18n_1.t)('tray.quit'),
                 type: 'normal',
                 click: () => {
                     this.isQuiting = true;
@@ -636,16 +611,16 @@ class CloudChefPrintAgent {
             let body = '';
             switch (status) {
                 case 'connected':
-                    body = 'Подключено к ресторану';
+                    body = (0, i18n_1.t)('connectionStatus.connected');
                     break;
                 case 'server-connected':
-                    body = 'Подключено к серверу';
+                    body = (0, i18n_1.t)('connectionStatus.serverConnected');
                     break;
                 case 'disconnected':
-                    body = 'Отключено';
+                    body = (0, i18n_1.t)('connectionStatus.disconnected');
                     break;
                 case 'error':
-                    body = 'Ошибка подключения';
+                    body = (0, i18n_1.t)('connectionStatus.error');
                     break;
             }
             if (body) {
@@ -663,7 +638,7 @@ class CloudChefPrintAgent {
                 if (store.get('notifications')) {
                     new electron_1.Notification({
                         title: 'CloudChef Print Agent',
-                        body: `Подключено к ресторану (код: ${savedCode})`,
+                        body: (0, i18n_1.t)('notifications.autoConnected', { code: savedCode }),
                         silent: true
                     }).show();
                 }
@@ -681,18 +656,34 @@ class CloudChefPrintAgent {
     }
     getStatusText() {
         switch (this.connectionStatus) {
-            case 'connected': return '🟢 Подключено';
-            case 'server-connected': return '🟡 Сервер подключен';
-            case 'reconnecting': return '🟡 Переподключение...';
-            case 'disconnected': return '🔴 Отключено';
-            case 'error': return '❌ Ошибка';
-            default: return '⚪ Неизвестно';
+            case 'connected': return (0, i18n_1.t)('tray.statusConnected');
+            case 'server-connected': return (0, i18n_1.t)('tray.statusServerConnected');
+            case 'reconnecting': return (0, i18n_1.t)('tray.statusReconnecting');
+            case 'disconnected': return (0, i18n_1.t)('tray.statusDisconnected');
+            case 'error': return (0, i18n_1.t)('tray.statusError');
+            default: return (0, i18n_1.t)('tray.statusUnknown');
+        }
+    }
+    // 🌐 Переключение языка интерфейса по заданию печати: сохраняем,
+    // пересобираем трей и сообщаем renderer
+    applyLocale(locale) {
+        if (locale === (0, i18n_1.getLocale)())
+            return;
+        log.info(`🌐 Язык интерфейса агента: ${(0, i18n_1.getLocale)()} → ${locale}`);
+        (0, i18n_1.setLocale)(locale);
+        store.set('locale', locale);
+        this.updateTrayMenu();
+        if (this.mainWindow) {
+            this.mainWindow.webContents.send('locale-changed', (0, i18n_1.getI18nPayload)(locale));
         }
     }
     onPrintJob(job) {
         log.info('🖨️ MAIN: ВХОД В onPrintJob метод!');
         log.info('🖨️ MAIN: Job data:', job);
         log.info('Получено задание на печать:', job);
+        if (job.locale) {
+            this.applyLocale(job.locale);
+        }
         log.info('🔔 MAIN: Проверка уведомлений...');
         if (store.get('notifications')) {
             log.info('🔔 MAIN: Показываю внутреннее уведомление...');
@@ -722,6 +713,8 @@ class CloudChefPrintAgent {
     }
     async executePrint(job) {
         const selectedPrinter = store.get('selectedPrinter');
+        // Ответы веб-приложению и запасная текстовая этикетка — на языке задания
+        const jobLocale = job.locale ?? (0, i18n_1.getLocale)();
         log.info('🖨️ MAIN: Запуск executePrint', {
             jobId: job.jobId,
             labelId: job.labelData?.labelId,
@@ -729,7 +722,7 @@ class CloudChefPrintAgent {
         });
         if (!selectedPrinter) {
             log.error('Принтер не выбран');
-            this.socketManager.sendPrintResult(job.jobId, 'error', 'Принтер не выбран');
+            this.socketManager.sendPrintResult(job.jobId, 'error', (0, i18n_1.translate)(jobLocale, 'printResult.noPrinter'));
             return;
         }
         try {
@@ -737,10 +730,10 @@ class CloudChefPrintAgent {
             const offsetHorizontal = store.get('labelOffsetHorizontal') || 0;
             const offsetVertical = store.get('labelOffsetVertical') || 0;
             log.info('🖨️ MAIN: Используем офсеты печати', { offsetHorizontal, offsetVertical });
-            const result = await this.printerManager.printLabel(selectedPrinter, job.labelData, offsetHorizontal, offsetVertical);
+            const result = await this.printerManager.printLabel(selectedPrinter, job.labelData, offsetHorizontal, offsetVertical, jobLocale);
             if (result.success) {
                 log.info(`Этикетка напечатана успешно: ${job.jobId}`);
-                this.socketManager.sendPrintResult(job.jobId, 'success', 'Этикетка напечатана успешно');
+                this.socketManager.sendPrintResult(job.jobId, 'success', (0, i18n_1.translate)(jobLocale, 'printResult.success'));
                 // Отключено: Используются только внутренние уведомления в UI
                 // if (store.get('notifications')) {
                 //   new Notification({
@@ -752,7 +745,7 @@ class CloudChefPrintAgent {
             }
             else {
                 log.error('Ошибка печати: ' + (result.error || 'Неизвестная ошибка'));
-                this.socketManager.sendPrintResult(job.jobId, 'error', result.error || 'Ошибка печати');
+                this.socketManager.sendPrintResult(job.jobId, 'error', result.error || (0, i18n_1.translate)(jobLocale, 'printResult.failed'));
                 return;
             }
         }

@@ -1,6 +1,7 @@
 import { io, Socket } from 'socket.io-client';
 import * as log from 'electron-log';
 import { ConnectionStatus, PrintJob, LabelData } from '../shared/types';
+import { isLocale, t } from '../shared/i18n';
 
 export class SocketManager {
   private socket: Socket | null = null;
@@ -85,7 +86,7 @@ export class SocketManager {
     
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
-        reject(new Error('Таймаут подключения к серверу'));
+        reject(new Error(t('errors.connectionTimeout')));
       }, 10000);
 
       this.socket = io(this.serverUrl, {
@@ -228,10 +229,14 @@ export class SocketManager {
       // 🖨️ Получение команды печати
       this.socket.on('print_job', (data) => { // ВЕРНУЛ ОБРАТНО НА 'print_job' - СЕРВЕР ОТПРАВЛЯЕТ ИМЕННО ЭТО!
         log.info('🖨️ *** ПОЛУЧЕНА КОМАНДА ПЕЧАТИ ***', data);
+        // 🌐 Язык ресторана: верхний уровень задания или labelData.locale
+        // (сервер печати пересобирает задание и пропускает только labelData)
+        const locale = data.locale ?? data.labelData?.locale;
         const printJob: PrintJob = {
           jobId: data.jobId,
           labelData: data.labelData,
-          timestamp: new Date()
+          timestamp: new Date(),
+          locale: isLocale(locale) ? locale : undefined
         };
         
         // Эмитируем событие для главного процесса

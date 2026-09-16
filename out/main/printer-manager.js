@@ -40,6 +40,7 @@ const fs = __importStar(require("fs"));
 const path = __importStar(require("path"));
 const os = __importStar(require("os"));
 const electron_1 = require("electron");
+const i18n_1 = require("../shared/i18n");
 class PrinterManager {
     cachedPrinters = [];
     lastCacheTime = 0;
@@ -71,7 +72,7 @@ class PrinterManager {
             case 'linux':
                 return this.getLinuxPrinters();
             default:
-                throw new Error(`Неподдерживаемая платформа: ${platform}`);
+                throw new Error(`Unsupported platform: ${platform}`);
         }
     }
     async getWindowsPrinters() {
@@ -250,7 +251,7 @@ class PrinterManager {
                     success = await this.printLinux(printerName, tempFile);
                     break;
                 default:
-                    throw new Error(`Печать не поддерживается на платформе: ${platform}`);
+                    throw new Error((0, i18n_1.t)('errors.platformNotSupported', { platform }));
             }
             // Удаляем временный файл
             try {
@@ -264,7 +265,7 @@ class PrinterManager {
                 return { success: true };
             }
             else {
-                throw new Error('Тестовая печать не удалась');
+                throw new Error((0, i18n_1.t)('errors.testPrintFailed'));
             }
         }
         catch (error) {
@@ -275,7 +276,7 @@ class PrinterManager {
             };
         }
     }
-    async printLabel(printerName, labelData, offsetHorizontal = 0, offsetVertical = 0) {
+    async printLabel(printerName, labelData, offsetHorizontal = 0, offsetVertical = 0, locale = (0, i18n_1.getLocale)()) {
         log.info(`Печать этикетки на принтере "${printerName}":`, labelData);
         try {
             // Если есть HTML - используем ПРЯМУЮ ПЕЧАТЬ (как в старой версии)
@@ -287,13 +288,13 @@ class PrinterManager {
                     return { success: true };
                 }
                 else {
-                    throw new Error('Прямая печать не удалась');
+                    throw new Error((0, i18n_1.translate)(locale, 'errors.directPrintFailed'));
                 }
             }
             else {
                 // Если нет HTML - используем текстовую версию (fallback)
                 log.warn('⚠️ HTML не найден, используем текстовую этикетку');
-                const labelContent = this.generateLabelContent(labelData);
+                const labelContent = this.generateLabelContent(labelData, locale);
                 const tempFile = path.join(os.tmpdir(), `cloudchef-label-${Date.now()}.txt`);
                 fs.writeFileSync(tempFile, labelContent, 'utf8');
                 // Печатаем в зависимости от платформы
@@ -310,7 +311,7 @@ class PrinterManager {
                         success = await this.printLinux(printerName, tempFile);
                         break;
                     default:
-                        throw new Error(`Печать не поддерживается на платформе: ${platform}`);
+                        throw new Error((0, i18n_1.translate)(locale, 'errors.platformNotSupported', { platform }));
                 }
                 // Удаляем временный файл
                 try {
@@ -324,7 +325,7 @@ class PrinterManager {
                     return { success: true };
                 }
                 else {
-                    throw new Error('Печать не удалась');
+                    throw new Error((0, i18n_1.translate)(locale, 'errors.printFailed'));
                 }
             }
         }
@@ -665,36 +666,38 @@ class PrinterManager {
       </html>
     `;
     }
-    generateLabelContent(labelData) {
+    generateLabelContent(labelData, locale) {
         // Если есть готовый HTML, используем его (в упрощенном виде для текста)
         if (labelData.html) {
             // Извлекаем основную информацию из HTML или используем поля напрямую
             log.info('🎨 Используем HTML контент для генерации этикетки');
         }
+        const tl = (key, value) => (0, i18n_1.translate)(locale, `textLabel.${key}`, { value: value ?? '' });
+        const notSpecified = (0, i18n_1.translate)(locale, 'textLabel.notSpecified');
         // Форматируем даты для отображения
         const productionDate = labelData.productionDate ?
-            new Date(labelData.productionDate).toLocaleDateString('ru-RU') : 'Не указана';
+            new Date(labelData.productionDate).toLocaleDateString(locale) : notSpecified;
         const expiryDate = labelData.expiryDate ?
-            new Date(labelData.expiryDate).toLocaleDateString('ru-RU') : 'Не указана';
+            new Date(labelData.expiryDate).toLocaleDateString(locale) : notSpecified;
         // Обновленный текстовый формат этикетки с новыми полями
         const lines = [
             '====================================',
-            '         ЭТИКЕТКА ПРОДУКТА',
+            `         ${tl('title')}`,
             '====================================',
             '',
-            `ПРОДУКТ: ${labelData.category}`, // Обновлено: было name
-            `ПОВАР: ${labelData.preparerName || 'Не указан'}`, // Обновлено: было chef
-            `ТЕМПЕРАТУРА: ${labelData.temperature || 'Не указана'}`,
-            `ИЗГОТОВЛЕНО: ${productionDate}`,
-            `СРОК ГОДНОСТИ: ${expiryDate}`, // Обновлено: теперь форматируется правильно
-            `СРОК ХРАНЕНИЯ: ${labelData.shelfLifeDays || 'Не указан'} дн.`,
-            labelData.method ? `МЕТОД: ${labelData.method}` : '',
-            labelData.comment ? `КОММЕНТАРИЙ: ${labelData.comment}` : '',
-            labelData.labelId ? `ID ЭТИКЕТКИ: ${labelData.labelId}` : '',
+            tl('product', labelData.category), // Обновлено: было name
+            tl('chef', labelData.preparerName || notSpecified), // Обновлено: было chef
+            tl('temperature', labelData.temperature || notSpecified),
+            tl('produced', productionDate),
+            tl('expiry', expiryDate), // Обновлено: теперь форматируется правильно
+            tl('shelfLifeDays', labelData.shelfLifeDays || notSpecified),
+            labelData.method ? tl('method', labelData.method) : '',
+            labelData.comment ? tl('comment', labelData.comment) : '',
+            labelData.labelId ? tl('labelId', labelData.labelId) : '',
             labelData.workshop ? `${labelData.workshop}` : '',
             '',
-            `ДАТА ПЕЧАТИ: ${new Date().toLocaleString('ru-RU')}`,
-            `КОПИЙ: ${labelData.copies || 1}`,
+            tl('printedAt', new Date().toLocaleString(locale)),
+            tl('copies', labelData.copies || 1),
             '',
             '====================================',
             ''

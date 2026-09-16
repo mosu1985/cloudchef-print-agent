@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { AppSettings, ConnectionStatus, PrinterInfo, PrintResult, PrintJob } from '../shared/types';
+import type { I18nPayload } from '../shared/i18n';
 
 // 🔐 Безопасное API для рендер процесса
 const electronAPI = {
@@ -7,6 +8,9 @@ const electronAPI = {
   getAppVersion: (): Promise<string> => ipcRenderer.invoke('get-app-version'),
   openLogs: (): Promise<void> => ipcRenderer.invoke('open-logs'),
   clearLogs: (): Promise<{ success: boolean; error?: string }> => ipcRenderer.invoke('clear-logs'),
+  
+  // 🌐 Локализация
+  getI18n: (): Promise<I18nPayload> => ipcRenderer.invoke('get-i18n'),
   
   // ⚙️ Настройки
   getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('get-settings'),
@@ -74,6 +78,13 @@ const electronAPI = {
     ipcRenderer.on('update-not-available', handler);
     
     return () => ipcRenderer.removeListener('update-not-available', handler);
+  },
+  
+  onLocaleChanged: (callback: (payload: I18nPayload) => void) => {
+    const handler = (_: any, payload: I18nPayload) => callback(payload);
+    ipcRenderer.on('locale-changed', handler);
+    
+    return () => ipcRenderer.removeListener('locale-changed', handler);
   }
 };
 
